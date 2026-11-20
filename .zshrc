@@ -26,8 +26,10 @@ ZSH_THEME="" # robbyrussell
 # Deshabilitado por usar Starship
 HIST_STAMPS="dd/mm/yyyy"
 
-# Homebrew
-eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+# Homebrew (opcional)
+if [[ -x /home/linuxbrew/.linuxbrew/bin/brew ]]; then
+  eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+fi
 
 # Plugins
 plugins=(git zsh-autosuggestions zsh-syntax-highlighting you-should-use aliases sudo zsh-interactive-cd eza fzf zoxide fzf-tab)
@@ -83,7 +85,13 @@ function extract {
                 ;;
           *.lzma)      unlzma ./"$n"      ;;
           *.bz2)       bunzip2 ./"$n"     ;;
-          *.cbr|*.rar) unrar x -ad ./"$n" ;;
+          *.cbr|*.rar)
+                      if command -v unrar >/dev/null 2>&1; then
+                          unrar x -ad ./"$n"
+                      else
+                          7z x ./"$n"
+                      fi
+                      ;;
           *.gz)        gunzip ./"$n"      ;;
           *.cbz|*.epub|*.zip) unzip ./"$n"   ;;
           *.z)         uncompress ./"$n"  ;;
@@ -144,7 +152,11 @@ alias zshc="micro ~/.zshrc" # ZSH Config
 alias rzshc="source ~/.zshrc" # Reload ZSH Config
 
 # Aliases Miscelaneos
-alias update="sudo apt update && sudo apt upgrade -y"
+if command -v dnf >/dev/null 2>&1; then
+  alias update="sudo dnf upgrade --refresh -y"
+elif command -v apt >/dev/null 2>&1; then
+  alias update="sudo apt update && sudo apt upgrade -y"
+fi
 alias m="micro"
 alias cd="z"
 alias ci="zi"
@@ -155,8 +167,12 @@ alias oc="opencode"
 alias s='ssh $(awk "/^Host /{print \$2}" ~/.ssh/config | fzf --prompt="ssh> ")'
 
 # Aliases BAT
-alias bat="batcat"
-alias cat="batcat -pp"
+if command -v batcat >/dev/null 2>&1; then
+  alias bat="batcat"
+  alias cat="batcat -pp"
+elif command -v bat >/dev/null 2>&1; then
+  alias cat="bat -pp"
+fi
 
 # Aliases EZA (LS)
 #alias ls='eza --color=always --group-directories-first --icons'
@@ -173,7 +189,9 @@ alias l.="eza -a | grep -E '^\.'"
 export PATH="$HOME/.local/bin:$PATH"
 
 # Starship
-eval "$(starship init zsh)"
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init zsh)"
+fi
 
 # fzf
 if fzf --zsh &>/dev/null; then
@@ -181,10 +199,12 @@ if fzf --zsh &>/dev/null; then
 fi
 
 # fzf-tab
-enable-fzf-tab
+if (( $+functions[enable-fzf-tab] )); then
+  enable-fzf-tab
+fi
 
 # OpenCode
-export PATH=/home/$USERNAME/.opencode/bin:$PATH
+export PATH="$HOME/.opencode/bin:$PATH"
 # opencode: secretos (versionados en repo privado, auto-export para {env:VAR})
 [ -f "$HOME/.config/opencode/secrets.env" ] && { set -a; source "$HOME/.config/opencode/secrets.env"; set +a; }
 
