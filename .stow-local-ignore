@@ -2,9 +2,8 @@
 \.gitignore
 \.windows
 \.config/eza
-
-\Scripts
-
-README.md
-.stow-local-ignore
-
+Scripts
+README\.md
+\.stow-local-ignore
+\.config/micro/plug
+\.config/micro/buffers
