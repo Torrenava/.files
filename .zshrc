@@ -1,13 +1,13 @@
-#    
+#
 #    ███████╗███████╗██╗  ██╗██████╗  ██████╗
 #    ╚══███╔╝██╔════╝██║  ██║██╔══██╗██╔════╝
-#      ███╔╝ ███████╗███████║██████╔╝██║     
-#     ███╔╝  ╚════██║██╔══██║██╔══██╗██║     
+#      ███╔╝ ███████╗███████║██████╔╝██║
+#     ███╔╝  ╚════██║██╔══██║██╔══██╗██║
 #    ███████╗███████║██║  ██║██║  ██║╚██████╗
 #    ╚══════╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═╝ ╚═════╝
 #
 #    Configuración ZSH Torrenava
-#                                            
+#
 
 
 # Variables ZSH
@@ -56,7 +56,7 @@ export LANGUAGE=es_ES.UTF-8
 # Preferred editor for local and remote sessions
 if [[ -n $SSH_CONNECTION ]]; then
 	export EDITOR='micro'
-else   
+else
 	export EDITOR='nano'
 fi
 
@@ -132,8 +132,7 @@ function extractPorts() {
     echo -e "\t[*] IP Address: $ip_address" >> extractPorts.tmp
     echo -e "\t[*] Open ports: $ports\n" >> extractPorts.tmp
 
-    echo "$ports" | tr -d '\n' | xclip -sel clip 2>/dev/null
-    if [ $? -eq 0 ]; then
+    if print -rn -- "$ports" | copy; then
         echo -e "[*] Ports copied to clipboard\n" >> extractPorts.tmp
     fi
 
@@ -187,6 +186,80 @@ alias lt='eza --tree --level=2 --color=always --group-directories-first --icons'
 alias l.="eza -a | grep -E '^\.'"
 
 export PATH="$HOME/.local/bin:$PATH"
+
+# ═══ Portapapeles: copy / paste ══════════════════════════════════════════
+# Backend: WSL (clip.exe) → Wayland (wl-clipboard) → X11 (xclip) → OSC 52
+#   echo "Hola" | copy        paste | cat
+#   copy "texto suelto"       paste > archivo.txt
+#   copy < archivo.txt        paste -d, a b    (coreutils, sigue funcionando)
+
+typeset -g _CLIP_BACKEND
+
+function _clip_backend {
+  if [[ -z $_CLIP_BACKEND ]]; then
+    if { [[ -n $WSL_DISTRO_NAME ]] || grep -qi microsoft /proc/sys/kernel/osrelease 2>/dev/null } \
+       && command -v clip.exe >/dev/null 2>&1; then
+      _CLIP_BACKEND=wsl
+    elif [[ -n $WAYLAND_DISPLAY ]] && command -v wl-copy >/dev/null 2>&1 \
+                                     && command -v wl-paste >/dev/null 2>&1; then
+      _CLIP_BACKEND=wayland
+    elif [[ -n $DISPLAY ]] && command -v xclip >/dev/null 2>&1; then
+      _CLIP_BACKEND=x11
+    else
+      _CLIP_BACKEND=none
+    fi
+  fi
+  print -r -- $_CLIP_BACKEND
+}
+
+function copy {
+  local buf rc
+  if (( $# > 0 )); then
+    buf=$(mktemp) && print -r -- "$*" >| "$buf"
+  elif [[ -t 0 ]]; then
+    print -u2 "copy: uso -> echo texto | copy  |  copy 'texto'  |  copy < archivo"
+    return 1
+  else
+    buf=$(mktemp) && cat >| "$buf"
+  fi
+  [[ -n $buf ]] || return 1
+
+  case $(_clip_backend) in
+    wsl)
+      # clip.exe espera UTF-16LE: sin iconv los acentos se rompen
+      if command -v iconv >/dev/null 2>&1; then
+        iconv -f UTF-8 -t UTF-16LE "$buf" | clip.exe
+      else
+        clip.exe < "$buf"
+      fi ;;
+    wayland) wl-copy < "$buf" ;;
+    x11)     xclip -selection clipboard -in < "$buf" ;;
+    none)
+      # último recurso (SSH, sin entorno gráfico)
+      if [[ -w /dev/tty ]] && command -v base64 >/dev/null 2>&1; then
+        print -rn -- $'\e]52;c;'$(base64 -w0 < "$buf")$'\a' > /dev/tty
+      else
+        print -u2 "copy: sin backend de portapapeles (instala wl-clipboard)"
+        rm -f -- "$buf"; return 1
+      fi ;;
+  esac
+  rc=$?
+  rm -f -- "$buf"
+  return $rc
+}
+
+function paste {
+  if (( $# > 0 )); then
+    command paste "$@"          # coreutils: paste -d, a.txt b.txt
+    return
+  fi
+  case $(_clip_backend) in
+    wsl)     powershell.exe -NoProfile -NoLogo -Command '[Console]::Out.Write((Get-Clipboard -Raw))' ;;
+    wayland) wl-paste ;;
+    x11)     xclip -selection clipboard -out ;;
+    *) print -u2 "paste: sin backend de portapapeles (instala wl-clipboard)"; return 1 ;;
+  esac
+}
 
 # Starship
 if command -v starship >/dev/null 2>&1; then
